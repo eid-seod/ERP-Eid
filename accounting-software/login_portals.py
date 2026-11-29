@@ -9,6 +9,7 @@ from auth_throttle import check_attempt
 from database import get_session
 from models.user import User
 from super_admin.service import record_login
+from companies.config import SINGLE_COMPANY_MODE, SINGLE_USER_EMAIL
 
 bp = Blueprint('login_portals', __name__)
 PORTALS = {
@@ -34,6 +35,8 @@ def login_page(portal='user', error=None, status=200, email=''):
 def authenticate(portal='user'):
     """Portal is fixed by the route, never accepted from a submitted field."""
     options = PORTALS[portal]
+    if SINGLE_COMPANY_MODE and portal == 'super_admin':
+        return failure(portal, 'Super Admin is disabled in single-user mode.', 404)
     origin = request.headers.get('Origin')
     if origin:
         parsed = urlsplit(origin)
@@ -62,6 +65,8 @@ def authenticate(portal='user'):
         # status change cannot race the role/password check and login audit.
         db.execute(text('BEGIN IMMEDIATE'))
         user = db.scalar(select(User).where(func.lower(User.email)==email,User.is_active.is_(True),User.deleted_at.is_(None)))
+        if SINGLE_COMPANY_MODE and email != SINGLE_USER_EMAIL:
+            user = None
         if not user or not user.check_password(data.get('password','')) or user.role not in options['roles']:
             return failure(portal,'Invalid email or password.',401,email)
         record_login(db,user,request.remote_addr)

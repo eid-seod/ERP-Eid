@@ -28,6 +28,7 @@ from .company_schema import CompanySchemaError, apply_migrations, open_read_only
 from .chart_config import ChartError, build_chart
 from .config import (
     COMPANY_TYPES, CURRENCIES, DEFAULT_COMPANY_DATA_DIR, LEGAL_FORMS,
+    SINGLE_COMPANY_MODE, SINGLE_COMPANY_NAME, SINGLE_COMPANY_TYPE, SINGLE_USER_EMAIL,
     MAX_COMPANY_NAME_LENGTH, MAX_TAX_ID_LENGTH, SCHEMA_VERSION,
 )
 from .models import Company, CompanyMembership, utcnow
@@ -126,6 +127,9 @@ def _validate_data(data):
     currency = data.get("base_currency")
     month = data.get("fiscal_year_start_month")
     tax_id = data.get("tax_id")
+    if SINGLE_COMPANY_MODE:
+        name = SINGLE_COMPANY_NAME
+        company_type = SINGLE_COMPANY_TYPE
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > MAX_COMPANY_NAME_LENGTH:
         raise CompanyError("Company name is required and must be 120 characters or fewer.", 400, "invalid_name")
     if not isinstance(company_type, str) or company_type not in COMPANY_TYPES:
@@ -151,8 +155,11 @@ def _validate_data(data):
 
 def _actor_in_transaction(db, actor_id, expected_epoch=None, standard_only=True):
     actor = db.get(User, actor_id)
-    if not actor or not actor.is_active or actor.deleted_at or (standard_only and actor.role != "user"):
+    owner_mode = SINGLE_COMPANY_MODE and actor and actor.email.lower() == SINGLE_USER_EMAIL
+    if not actor or not actor.is_active or actor.deleted_at or (standard_only and actor.role != "user" and not owner_mode):
         raise CompanyError("Authentication required.", 403, "actor_not_allowed")
+    if SINGLE_COMPANY_MODE and actor.email.lower() != SINGLE_USER_EMAIL:
+        raise CompanyError("This installation is restricted to its owner.", 403, "owner_only")
     if expected_epoch is not None and actor.session_epoch != expected_epoch:
         raise CompanyError("Authentication required.", 403, "session_expired")
     return actor
@@ -280,6 +287,8 @@ def provision_company(actor_id, data, expected_epoch=None, ip=None):
             actor_for_failure = actor.id
             from sqlalchemy import func
             count = db.scalar(select(func.count(Company.id)).where(Company.owner_user_id == actor.id)) or 0
+            if SINGLE_COMPANY_MODE and count >= 1:
+                raise CompanyError("This installation already has its single company.", 409, "single_company_limit")
             if count >= _max_companies(db):
                 raise CompanyError("You already have the maximum number of companies.", 409, "company_limit")
             filename = _generated_filename()

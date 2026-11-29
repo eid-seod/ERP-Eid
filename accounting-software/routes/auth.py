@@ -10,6 +10,7 @@ from database import get_session
 from models.user import User
 from auth_throttle import check_attempt
 from login_portals import authenticate
+from companies.config import SINGLE_COMPANY_MODE, SINGLE_USER_EMAIL
 
 bp = Blueprint("auth", __name__)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -33,7 +34,9 @@ def current_user():
     if not user_id: return None
     with get_session() as db:
         user = db.get(User, user_id)
-        if not user or not user.is_active or user.deleted_at or session.get("session_epoch", 0) != user.session_epoch:
+        if (not user or not user.is_active or user.deleted_at
+                or session.get('session_epoch', 0) != user.session_epoch
+                or (SINGLE_COMPANY_MODE and user.email.lower() != SINGLE_USER_EMAIL)):
             return None
         return user
 
@@ -45,6 +48,8 @@ def login():
 
 @bp.route("/register", methods=["GET", "POST"])
 def register():
+    if SINGLE_COMPANY_MODE:
+        abort(404)
     from super_admin.service import registration_enabled
     if not registration_enabled(): abort(404)
     token = session.get('csrf_token')
@@ -108,12 +113,14 @@ def admin_required():
 
 @bp.get("/users")
 def users():
+    if SINGLE_COMPANY_MODE: return jsonify({"error": "User management is disabled in single-user mode."}), 404
     if not admin_required(): return jsonify({"error": "Admin access required."}), 403
     with get_session() as db: return jsonify({"users": [u.to_dict() for u in db.scalars(select(User).where(User.deleted_at.is_(None)).order_by(User.name))]})
 
 
 @bp.post("/users")
 def create_user():
+    if SINGLE_COMPANY_MODE: return jsonify({"error": "User management is disabled in single-user mode."}), 404
     if not admin_required(): return jsonify({"error": "Admin access required."}), 403
     data = _payload(); errors, email = _validate_user(data)
     if data.get("role") == "super_admin": return jsonify({"error": "Only Super Admin can create a Super Admin."}), 403
@@ -126,6 +133,7 @@ def create_user():
 
 @bp.patch("/users/<int:user_id>")
 def update_user(user_id):
+    if SINGLE_COMPANY_MODE: return jsonify({"error": "User management is disabled in single-user mode."}), 404
     if not admin_required(): return jsonify({"error": "Admin access required."}), 403
     data = _payload()
     with get_session() as db:
@@ -143,6 +151,7 @@ def update_user(user_id):
 
 @bp.delete("/users/<int:user_id>")
 def delete_user(user_id):
+    if SINGLE_COMPANY_MODE: return jsonify({"error": "User management is disabled in single-user mode."}), 404
     admin = admin_required()
     if not admin: return jsonify({"error": "Admin access required."}), 403
     if user_id == admin.id: return jsonify({"error": "You cannot delete your own account."}), 400

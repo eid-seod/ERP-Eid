@@ -6,6 +6,7 @@ from flask import Flask, jsonify, redirect, render_template, request, session, u
 from sqlalchemy import select
 
 from branding import PERSONAL_NAME, SOLUTION_NAME, SOLUTION_DESCRIPTION
+from companies.config import SINGLE_COMPANY_MODE, SINGLE_USER_EMAIL, SINGLE_USER_NAME
 from database import configure_database, get_session, init_db
 from models.user import User
 from routes.auth import bp as auth_bp
@@ -23,6 +24,7 @@ def create_app(test_config=None):
         SECRET_KEY=os.environ.get("SECRET_KEY", "dev-only-change-me"),
         DATABASE_URL=os.environ.get("DATABASE_URL", f"sqlite:///{Path(__file__).with_name('database.db')}"),
         TOKEN_FACTORY=secrets.token_urlsafe,
+        SINGLE_COMPANY_MODE=SINGLE_COMPANY_MODE,
     )
     if test_config: app.config.update(test_config)
     engine = configure_database(app.config["DATABASE_URL"])
@@ -45,8 +47,9 @@ def create_app(test_config=None):
     def personal_brand():
         return {
             "personal_name": PERSONAL_NAME,
-            "solution_name": SOLUTION_NAME,
-            "solution_description": SOLUTION_DESCRIPTION,
+                "solution_name": SOLUTION_NAME,
+                "solution_description": SOLUTION_DESCRIPTION,
+                "single_company_mode": SINGLE_COMPANY_MODE,
         }
 
     @app.before_request
@@ -76,10 +79,12 @@ def create_app(test_config=None):
         return render_template("invoice_form.html", invoice_id=invoice_id)
 
     with get_session() as db:
-        if not db.scalar(select(User).where(User.email == "admin@example.com")):
+        owner = db.scalar(select(User).where(User.email == SINGLE_USER_EMAIL))
+        if not owner:
             if not fresh:
-                raise RuntimeError('Existing platform database lacks its original administrator. Refusing automatic seeding.')
-            admin = User(name="System Admin", email="admin@example.com", role="admin"); admin.set_password(os.environ.get("ADMIN_PASSWORD", "Admin123!")); db.add(admin); db.commit()
+                    raise RuntimeError(f'Refusing automatic seeding: existing platform database lacks the configured owner {SINGLE_USER_EMAIL}.')
+            admin = User(name=SINGLE_USER_NAME, email=SINGLE_USER_EMAIL, role="admin")
+            admin.set_password(os.environ.get("ADMIN_PASSWORD", "Admin123!")); db.add(admin); db.commit()
     return app
 
 

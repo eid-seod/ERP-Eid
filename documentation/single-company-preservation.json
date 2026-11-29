@@ -1,0 +1,25 @@
+{
+  "scope": "single-company-industrial-mode",
+  "approved_existing_accounting_files": {
+    "app.py": {
+      "sha256": "263c55fc4179a1b64b77e9fd0fe3cc804d4926aa7c9492a1fd372c0743bd735c",
+      "reason": "Single-company industrial deployment: Eid Accounting System; owner-only access."
+    },
+    "branding.py": {
+      "sha256": "cb9ac6e6f9944a1d5bfd2431214f80061f83a73e9d7c5d1e361cd04913d4b8d3",
+      "reason": "Single-company industrial deployment: Eid Accounting System; owner-only access."
+    },
+    "routes/auth.py": {
+      "sha256": "8045640d08fe8d50f127097012bde7f7b6947f24e1e4bb65d643a39949f6bde6",
+      "reason": "Single-company industrial deployment: Eid Accounting System; owner-only access."
+    },
+    "templates/dashboard.html": {
+      "sha256": "3c29d8125884eb2a8fdf15b4a7ba0879e09f08afb0b93cb0a03547656d2ab38b",
+      "reason": "Single-company industrial deployment: Eid Accounting System; owner-only access."
+    },
+    "templates/login.html": {
+      "sha256": "45bb1bcf58cd910c30454c51439050d11df8b7b6732cb74f461f6162ed66e47f",
+      "reason": "Single-company industrial deployment: Eid Accounting System; owner-only access."
+    }
+  }
+}

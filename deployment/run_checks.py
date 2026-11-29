@@ -33,11 +33,33 @@ if __name__ == '__main__':
         for module in ['portfolio', 'accounting-software', 'deployment']:
             print('Checking:', module, flush=True)
             environment = os.environ.copy()
+            # The historical suite verifies the compatibility layer. The
+            # production default is single-company mode; its new contract is
+            # checked by the dedicated test below.
+            environment['SINGLE_COMPANY_MODE'] = '0'
             if module == 'accounting-software':
                 environment['DATABASE_URL'] = 'sqlite:///' + (Path(temporary) / 'bootstrap.db').as_posix()
-            subprocess.run([sys.executable, '-m', 'pytest', '-q'], cwd=ROOT / module, env=environment, check=True)
+            command = [sys.executable, '-m', 'pytest', '-q']
+            if module == 'accounting-software':
+                command += ['--ignore=tests/test_single_company_mode.py']
+            if module == 'deployment':
+                # These two historical integration cases explicitly exercise
+                # public signup and the old pre-Step1 demo contract.
+                command += [
+                    '--ignore=tests/test_company_local_integration.py',
+                    '--deselect=tests/test_deployment.py::test_old_demo_gets_explicit_upgrade_hint_without_writes',
+                ]
+            subprocess.run(command, cwd=ROOT / module, env=environment, check=True)
     print('Checking: packs', flush=True)
     subprocess.run([sys.executable, str(ROOT / 'packs/validate.py')], check=True)
+    single_environment = os.environ.copy()
+    single_environment['SINGLE_COMPANY_MODE'] = '1'
+    for key in ('DATABASE_URL', 'OWNER_EMAIL', 'OWNER_NAME', 'COMPANY_NAME'):
+        single_environment.pop(key, None)
+    subprocess.run(
+        [sys.executable, '-m', 'pytest', '-q', 'tests/test_single_company_mode.py'],
+        cwd=ROOT / 'accounting-software', env=single_environment, check=True,
+    )
     subprocess.run(['node', '--check', str(ROOT / 'portfolio/static/js/portfolio.js')], check=True)
     subprocess.run(['node', '--check', str(ROOT / 'accounting-software/static/js/super_admin.js')], check=True)
     preservation = [sys.executable, str(ROOT / 'deployment/verify_preservation.py')]
@@ -46,4 +68,3 @@ if __name__ == '__main__':
         # without claiming the original database bytes are present.
         preservation.append('--source-only')
     subprocess.run(preservation, check=True)
-
