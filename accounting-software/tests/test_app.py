@@ -144,3 +144,17 @@ def test_accounting_pages_use_personal_brand(client):
         html = response.get_data(as_text=True)
         assert 'Eid Saeed Mahmoud' in html
         assert 'ledgerly' not in html.lower()
+
+
+def test_invoice_page_can_create_client_without_dashboard(client):
+    from pathlib import Path
+
+    login(client)
+    response = client.get('/invoice/new')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'id="new-client-button"' in html
+    assert 'id="modal-root"' in html
+    invoice_js = (Path(__file__).parents[1] / 'static' / 'js' / 'app.js').read_text()
+    assert 'openInvoiceClientModal' in invoice_js
+    assert 'Save and select client' in invoice_js
