@@ -86,5 +86,13 @@ models/                User, Client, Invoice, InvoiceItem, AuditTrail
 routes/                Auth, client, and invoice blueprints
 templates/             Login, dashboard, and invoice form pages
 static/                Responsive CSS and frontend JavaScript
-tests/                 Flask feature and regression tests
+tests/                Flask feature and regression tests
 ```
+
+## Future multi-company accounting boundary
+
+The application currently runs with one industrial company and one owner. The current login, invoice, client, and SQLite behavior must remain compatible while the accounting domain is extended.
+
+The platform database is the home for authentication, platform settings, company registry, memberships, and access metadata. Future company databases will be the home for company-specific clients, items, invoices, the copied chart of accounts, journal entries, inventory, and financial reports. Business services should receive an explicit company context even while single-company mode supplies that context automatically.
+
+The existing chart packs provide validated base, activity, and legal-form account catalogs. They do not yet post journals or calculate a trial balance. The planned order is: persist the company chart, add balanced journal entries, calculate a posted-entry trial balance, post invoices to sales/receivable or cash accounts, and then add inventory and cost-of-sales integration. No multi-company activation or automatic migration of an existing production database is part of this preparation. See the repository-level [accounting architecture roadmap](../documentation/accounting-architecture-roadmap.md).
