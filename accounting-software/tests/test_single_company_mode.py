@@ -23,12 +23,12 @@ def test_only_configured_owner_can_login_and_register_is_disabled(single_app):
     client = single_app.test_client()
     assert client.get("/register").status_code == 404
     assert client.post("/login", json={"email": "other@example.com", "password": "OwnerPass123!"}).status_code == 401
-    assert client.post("/login", json={"email": "admin@example.com", "password": "OwnerPass123!"}).status_code == 200
+    assert client.post("/login", json={"email": "eid.saeed11@outlook.com", "password": "OwnerPass123!"}).status_code == 200
 
 
 def test_one_fixed_industrial_company(single_app):
     client = single_app.test_client()
-    assert client.post("/login", json={"email": "admin@example.com", "password": "OwnerPass123!"}).status_code == 200
+    assert client.post("/login", json={"email": "eid.saeed11@outlook.com", "password": "OwnerPass123!"}).status_code == 200
     with client.session_transaction() as session:
         csrf = session["csrf_token"]
     payload = {

@@ -75,7 +75,7 @@ def main():
     print(f'Arabic portfolio: http://127.0.0.1:{args.port}/', flush=True)
     print(f'Original accounting login: http://127.0.0.1:{args.port}/login', flush=True)
     if args.demo:
-        print('Local demonstration only. Login email: admin@example.com. Use the password you chose when creating this demo.', flush=True)
+        print(f"Local demonstration only. Login email: {os.environ.get('OWNER_EMAIL', 'eid.saeed11@outlook.com')}. Use the password you chose when creating this demo.", flush=True)
     else:
         print('Using the existing database and existing login credentials; no password rotation performed.', flush=True)
     run_simple('127.0.0.1', args.port, application, threaded=True, use_reloader=False, use_debugger=False)

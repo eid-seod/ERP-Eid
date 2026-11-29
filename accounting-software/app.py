@@ -82,9 +82,12 @@ def create_app(test_config=None):
         owner = db.scalar(select(User).where(User.email == SINGLE_USER_EMAIL))
         if not owner:
             if not fresh:
-                    raise RuntimeError(f'Refusing automatic seeding: existing platform database lacks the configured owner {SINGLE_USER_EMAIL}.')
+                raise RuntimeError(f'Refusing automatic seeding: existing platform database lacks the configured owner {SINGLE_USER_EMAIL}.')
             admin = User(name=SINGLE_USER_NAME, email=SINGLE_USER_EMAIL, role="admin")
-            admin.set_password(os.environ.get("ADMIN_PASSWORD", "Admin123!")); db.add(admin); db.commit()
+            seed_password = os.environ.get("ADMIN_PASSWORD")
+            if SINGLE_COMPANY_MODE and not seed_password:
+                raise RuntimeError('Set ADMIN_PASSWORD before creating the single-company owner.')
+            admin.set_password(seed_password or "Admin123!"); db.add(admin); db.commit()
     return app
 
 

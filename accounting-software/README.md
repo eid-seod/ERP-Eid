@@ -42,7 +42,7 @@ ReportLab is loaded only when PDF export is requested, so the application itself
 
 Open `http://localhost:5000`.
 
-Default development admin: `admin@example.com` / `Admin123!`. Set `ADMIN_PASSWORD` and `SECRET_KEY` in production; the initial admin is created from `ADMIN_PASSWORD` on first database initialization.
+Single-company owner email: `eid.saeed11@outlook.com`. Set `ADMIN_PASSWORD` and `SECRET_KEY` before the first database initialization; passwords are supplied through the environment or the demo prompt and are never committed to Git.
 
 ## Tests
 

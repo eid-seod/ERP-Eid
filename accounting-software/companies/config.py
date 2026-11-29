@@ -8,7 +8,10 @@ COUNTRY = "Egypt"
 SCHEMA_VERSION = 1
 SINGLE_COMPANY_MODE = os.environ.get("SINGLE_COMPANY_MODE", "1") == "1"
 SINGLE_COMPANY_NAME = os.environ.get("COMPANY_NAME", COMPANY_NAME)
-SINGLE_USER_EMAIL = os.environ.get("OWNER_EMAIL", OWNER_EMAIL).strip().lower()
+SINGLE_USER_EMAIL = (
+    os.environ.get("OWNER_EMAIL", OWNER_EMAIL) if SINGLE_COMPANY_MODE
+    else "admin@example.com"
+).strip().lower()
 SINGLE_USER_NAME = os.environ.get("OWNER_NAME", "Eid Saeed Mahmoud").strip()
 COMPANY_TYPES = ("industrial", "contracting", "trading")
 SINGLE_COMPANY_TYPE = "industrial"

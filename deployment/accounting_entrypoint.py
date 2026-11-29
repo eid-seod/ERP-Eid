@@ -69,7 +69,9 @@ def preflight():
             raise RuntimeError('SQLite integrity check failed. No application startup performed.')
         if list(connection.execute('PRAGMA foreign_key_check')):
             raise RuntimeError('Existing foreign-key integrity errors require review before deployment.')
-        if not connection.execute('SELECT 1 FROM users WHERE email = ?', ('admin@example.com',)).fetchone():
+        default_owner = 'eid.saeed11@outlook.com' if os.getenv('SINGLE_COMPANY_MODE', '1') == '1' else 'admin@example.com'
+        owner_email = os.getenv('OWNER_EMAIL', default_owner).strip().lower()
+        if not connection.execute('SELECT 1 FROM users WHERE lower(email) = ?', (owner_email,)).fetchone():
             raise RuntimeError('The original app would seed an administrator. Refusing to alter the existing database.')
         if connection.execute('SELECT COUNT(*) FROM invoices WHERE updated_at IS NULL').fetchone()[0]:
             raise RuntimeError('The original app would backfill invoice timestamps. Review/approve migration separately.')

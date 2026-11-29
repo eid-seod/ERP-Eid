@@ -3,7 +3,7 @@
 PERSONAL_NAME = "Eid Saeed Mahmoud"
 SOLUTION_NAME = "Eid Accounting System"
 COMPANY_NAME = "Eid Accounting System"
-OWNER_EMAIL = "admin@example.com"
+OWNER_EMAIL = "eid.saeed11@outlook.com"
 SOLUTION_DESCRIPTION = (
     "An Accounting Software Solution Developed as Part of My Professional "
     "Experience and Business Solutions Services."
