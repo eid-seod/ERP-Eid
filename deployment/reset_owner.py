@@ -23,8 +23,8 @@ def main():
     new_name = os.environ.get("OWNER_NAME", "").strip()
     if not database_url.startswith("sqlite:///"):
         raise SystemExit("DATABASE_URL must point to the existing SQLite database.")
-    if len(new_password) < 12:
-        raise SystemExit("NEW_PASSWORD must contain at least 12 characters.")
+    if len(new_password) < 8:
+        raise SystemExit("NEW_PASSWORD must contain at least 8 characters.")
     if not new_email:
         raise SystemExit("OWNER_EMAIL is required.")
 
