@@ -222,7 +222,9 @@ def _link_exclusive(source, destination):
         raise CompanyError("Company storage is unavailable.", 503, "storage_conflict") from exc
     destination_identity = None
     try:
-        fd = os.open(destination, os.O_RDONLY)
+        # Windows rejects fsync on a read-only descriptor; the freshly linked
+        # company file is owned by this process and can be opened read/write.
+        fd = os.open(destination, os.O_RDWR)
         try:
             info = os.fstat(fd)
             destination_identity = (info.st_dev, info.st_ino, getattr(info, "st_uid", None))
