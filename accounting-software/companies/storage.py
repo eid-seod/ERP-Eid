@@ -389,6 +389,24 @@ def _authorized_company(db, company_id, user_id, expected_epoch=None):
     return actor, company
 
 
+def current_company_id(user_id, expected_epoch=None):
+    """Return the active company for the authenticated owner in single-company mode."""
+    with get_session() as db:
+        actor = _actor_in_transaction(db, user_id, expected_epoch, standard_only=False)
+        company = db.scalar(
+            select(Company)
+            .join(CompanyMembership, CompanyMembership.company_id == Company.id)
+            .where(
+                CompanyMembership.user_id == actor.id,
+                CompanyMembership.role == "owner",
+                CompanyMembership.status == "active",
+                Company.status == "active",
+            )
+            .order_by(Company.id)
+        )
+        return company.id if company else None
+
+
 def _record_denied(user_id, company_id, reason, ip=None):
     try:
         with get_session() as db:
@@ -426,6 +444,50 @@ def open_company_database(company_id, user_id, expected_epoch=None, ip=None):
         # concurrent suspension/deactivation cannot change this authorization
         # snapshot halfway through a workspace request.
         yield connection
+    finally:
+        if connection is not None:
+            connection.close()
+        try:
+            db.rollback()
+        finally:
+            db.close()
+
+
+@contextmanager
+def open_company_database_rw(company_id, user_id, expected_epoch=None, ip=None):
+    """Yield a writable company SQLite connection after membership validation."""
+    db = get_session()
+    connection = None
+    try:
+        db.execute(text("BEGIN"))
+        try:
+            actor, company = _authorized_company(db, _company_id(company_id), user_id, expected_epoch)
+        except CompanyError as exc:
+            db.rollback()
+            _record_denied(user_id, _company_id(company_id), exc.code, ip)
+            raise
+        base = company_data_dir()
+        path = _safe_generated_path(base, company.db_filename)
+        if not path.is_file() or path.is_symlink() or not os.access(path, os.R_OK | os.W_OK):
+            raise CompanyError("Company database is unavailable.", 503, "company_unavailable")
+        try:
+            connection = sqlite3.connect(path, timeout=30)
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys=ON")
+            version = read_schema_version(connection)
+            if version != SCHEMA_VERSION:
+                raise CompanyError("Company database requires its explicit migration.", 503, "company_schema_mismatch")
+            connection.execute("BEGIN IMMEDIATE")
+        except CompanyError:
+            raise
+        except (OSError, sqlite3.Error, CompanySchemaError) as exc:
+            raise CompanyError("Company database is unavailable.", 503, "company_unavailable") from exc
+        yield connection
+        connection.commit()
+    except Exception:
+        if connection is not None:
+            connection.rollback()
+        raise
     finally:
         if connection is not None:
             connection.close()

@@ -23,6 +23,7 @@ from companies.storage import health_check
 from migrations.companies import migrate_file as migrate_companies_file
 from migrations.super_admin import migrate_file as migrate_step1_file
 from models.user import User
+from models.client import Client
 from super_admin.models import PlatformSetting, UserAuditEvent
 
 
@@ -275,6 +276,55 @@ def test_standard_user_can_list_and_open_only_own_company(company_app, identitie
     assert safe["name"] == "Alpha Fixture"
     assert "db_filename" not in json.dumps(body)
     assert "password_hash" not in json.dumps(body)
+
+
+def test_client_routes_use_company_database_without_mutating_platform(company_app, identities):
+    client, headers = sign_in(company_app, identities["standardA"])
+    response, _ = create_company(client, headers, name="Client Route Fixture")
+    assert response.status_code in (201, 302)
+    company = platform_company("Client Route Fixture")
+    assert company is not None
+    company_path = Path(company_app.config["COMPANY_DATA_DIR"]) / company.db_filename
+
+    with database.get_session() as db:
+        platform_count_before = db.scalar(select(func.count()).select_from(Client))
+
+    assert client.get("/clients").get_json() == {"clients": []}
+    created = client.post(
+        "/clients",
+        json={"name": "Company Client", "email": "company@example.test"},
+        headers=headers,
+    )
+    assert created.status_code == 201
+    company_client = created.get_json()["client"]
+    assert company_client["id"] == 1
+
+    with sqlite3.connect(company_path) as connection:
+        row = connection.execute("SELECT name, email FROM clients WHERE id = 1").fetchone()
+        assert row == ("Company Client", "company@example.test")
+
+    with database.get_session() as db:
+        assert db.scalar(select(func.count()).select_from(Client)) == platform_count_before
+
+    updated = client.patch(
+        "/clients/1",
+        json={"phone": "01000000000"},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.get_json()["client"]["phone"] == "01000000000"
+
+    with sqlite3.connect(company_path) as connection:
+        connection.execute(
+            """INSERT INTO invoices(
+                source_id, invoice_number, client_id, source_user_id, issue_date,
+                status, currency, created_at, updated_at
+            ) VALUES (1, 'INV-TEST-1', 1, ?, '2026-01-01', 'draft', 'EGP', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+            (identities["standardA"]["id"],),
+        )
+
+    blocked = client.delete("/clients/1", headers=headers)
+    assert blocked.status_code == 409
 
 
 def test_company_creation_json_and_form_csrf_redirect(company_app, identities):
