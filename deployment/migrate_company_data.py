@@ -88,7 +88,8 @@ def _backup(path: Path, backup_dir: Path) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     destination = backup_dir / f"{path.stem}.before-{MIGRATION_NAME}-{stamp}{path.suffix}"
     shutil.copy2(path, destination)
-    with destination.open("rb") as handle:
+    # Windows rejects fsync on a read-only descriptor.
+    with destination.open("r+b") as handle:
         os.fsync(handle.fileno())
     return destination
 
