@@ -377,7 +377,10 @@ def test_provisioning_creates_generated_file_safe_schema_and_no_sensitive_filena
     assert path.name != "Schema Fixture.db" and "Schema Fixture" not in path.name
     with sqlite3.connect(path) as connection:
         tables = {name for (name,) in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-        assert tables == {"schema_meta", "company_settings"}
+        assert tables == {
+            "schema_meta", "company_settings", "clients", "invoices",
+            "invoice_items", "invoice_audit_trail", "company_data_migrations",
+        }
         assert connection.execute("SELECT version FROM schema_meta").fetchone()[0] == SCHEMA_VERSION
         settings = connection.execute("SELECT name,type,legal_form,base_currency,country,currency_locked FROM company_settings").fetchone()
         assert settings == ("Schema Fixture", "industrial", "sole_proprietorship", "EGP", "Egypt", 0)

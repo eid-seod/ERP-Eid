@@ -163,3 +163,19 @@ Follow [Step 2 exact Windows rollout and limitations](documentation/step02-compa
 The current release remains a single industrial company deployment, but the accounting domain is being prepared for future multi-company support without enabling company switching or changing existing business data. The platform database remains responsible for users, authentication, company registry, memberships, and platform metadata. A future company database will own that company's clients, items, invoices, chart of accounts, journal entries, inventory, and reports.
 
 The existing chart-of-accounts packs are reusable composition data, not yet a posted ledger. Journal posting, invoice-to-ledger integration, and trial-balance reporting will be implemented in separate, tested steps. The current `app.py` startup and single-company behavior are intentionally preserved during this preparation. See [the accounting architecture roadmap](documentation/accounting-architecture-roadmap.md) for storage boundaries, posting rules, non-goals, and the implementation sequence.
+
+### Explicit company-data migration
+
+The first data-migration utility is opt-in and does not run at startup. It validates the platform and registered company files, performs a dry run by default, creates a backup before writing, copies clients, invoices, invoice items, and invoice audit rows without deleting the platform source, and records an idempotency marker. Run it only after stopping application writers and making an owner-controlled backup:
+
+```powershell
+python deployment\migrate_company_data.py `
+  --platform-db "C:\path\to\platform.db" `
+  --company-id 1 `
+  --company-db "C:\path\to\company-data\company-<registered-id>.db" `
+  --backup-dir "C:\path\to\backups"
+
+# Review the validation output, then add --execute to perform the copy.
+```
+
+This utility is the migration foundation only; application routes remain on their current platform database until the explicit company-context cutover is implemented and tested.

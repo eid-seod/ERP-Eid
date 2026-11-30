@@ -5,7 +5,7 @@ from pathlib import Path
 from branding import COMPANY_NAME, OWNER_EMAIL
 
 COUNTRY = "Egypt"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SINGLE_COMPANY_MODE = os.environ.get("SINGLE_COMPANY_MODE", "1") == "1"
 SINGLE_COMPANY_NAME = os.environ.get("COMPANY_NAME", COMPANY_NAME)
 SINGLE_USER_EMAIL = (
