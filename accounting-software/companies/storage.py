@@ -7,6 +7,7 @@ callers receive a query-only SQLite connection after membership validation.
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import errno
+import logging
 import os
 from pathlib import Path
 import re
@@ -32,6 +33,8 @@ from .config import (
     MAX_COMPANY_NAME_LENGTH, MAX_TAX_ID_LENGTH, SCHEMA_VERSION,
 )
 from .models import Company, CompanyMembership, utcnow
+
+logger = logging.getLogger(__name__)
 
 
 class CompanyError(Exception):
@@ -344,6 +347,7 @@ def provision_company(actor_id, data, expected_epoch=None, ip=None):
             raise CompanyError("Another company change is in progress; retry.", 409, "platform_locked") from exc
         raise _safe_error("platform_conflict", 409) from exc
     except Exception as exc:
+        logger.exception("Company provisioning failed before completion")
         _cleanup_files(temp_path, final_path, final_identity, temp_identity)
         _audit_failure(actor_for_failure, "provision_failed", ip)
         raise _safe_error() from exc
