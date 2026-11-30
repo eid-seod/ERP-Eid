@@ -178,4 +178,4 @@ python deployment\migrate_company_data.py `
 # Review the validation output, then add --execute to perform the copy.
 ```
 
-This utility is the migration foundation only; application routes remain on their current platform database until the explicit company-context cutover is implemented and tested.
+This utility is the migration foundation only. Its additive company tables do not raise the existing company schema version, so current workspaces remain readable; application routes remain on their current platform database until the explicit company-context cutover is implemented and tested.
