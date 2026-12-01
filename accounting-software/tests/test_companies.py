@@ -24,6 +24,7 @@ from migrations.companies import migrate_file as migrate_companies_file
 from migrations.super_admin import migrate_file as migrate_step1_file
 from models.user import User
 from models.client import Client
+from companies.accounting import accounts_for_company
 from super_admin.models import PlatformSetting, UserAuditEvent
 
 
@@ -304,10 +305,18 @@ def test_company_modules_are_profiled_by_type_and_isolated(company_app, identiti
     assert chart.status_code == 200
     assert chart.get_json()["module"] == "accounting"
     assert chart.get_json()["accounts"]
+    assert "normal_balance" in chart.get_json()["accounts"][0]
     assert client_a.get(f"/companies/{company_id_value}/modules").get_json()["company_type"] == "industrial"
 
     client_b, _ = sign_in(company_app, identities["standardB"])
     assert client_b.get(f"/companies/{company_id_value}/modules").status_code == 403
+
+
+def test_account_domain_model_composes_and_validates_company_chart():
+    accounts = accounts_for_company("industrial", "sole_proprietorship")
+    assert accounts and all(account.code for account in accounts)
+    assert any(account.is_postable for account in accounts)
+    assert {account.kind for account in accounts} >= {"asset", "liability", "equity", "revenue", "expense"}
 
 
 def test_client_routes_use_company_database_without_mutating_platform(company_app, identities):

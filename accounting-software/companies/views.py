@@ -6,6 +6,7 @@ from super_admin.models import PlatformSetting
 from .config import COMPANY_TYPE_LABELS, LEGAL_FORM_LABELS, CURRENCIES, SINGLE_COMPANY_MODE, SINGLE_USER_EMAIL
 from .chart_config import KIND_LABELS, PACK_LABELS
 from .modules import modules_payload
+from .accounting import accounts_for_company
 from .models import Company, CompanyMembership
 from .storage import CompanyError, provision_company, company_workspace, read_company_chart, _public_company
 
@@ -136,5 +137,5 @@ def accounting_module_chart(company_id):
     available = {module['key'] for module in modules_payload(company['company_type'])}
     if 'accounting' not in available:
         raise CompanyError('Accounting module is not enabled for this company type.', 404, 'module_unavailable')
-    accounts = read_company_chart(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
-    return jsonify({'module': 'accounting', 'company_id': company_id, 'accounts': accounts})
+    accounts = accounts_for_company(company['company_type'], company['legal_form'])
+    return jsonify({'module': 'accounting', 'company_id': company_id, 'accounts': [account.to_dict() for account in accounts]})
