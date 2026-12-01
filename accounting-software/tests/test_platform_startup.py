@@ -17,7 +17,7 @@ def test_existing_file_with_no_users_is_not_initialized(tmp_path):
     assert hashlib.sha256(path.read_bytes()).hexdigest() == before
 
 
-def test_existing_current_file_does_not_seed_missing_original_admin(tmp_path, monkeypatch):
+def test_existing_multitenant_file_does_not_require_original_admin(tmp_path, monkeypatch):
     from app import create_app
     path = tmp_path / 'current.db'
     config = {'TESTING':True,'DATABASE_URL':'sqlite:///'+path.as_posix(),'SECRET_KEY':secrets.token_hex(32)}
@@ -26,6 +26,5 @@ def test_existing_current_file_does_not_seed_missing_original_admin(tmp_path, mo
     with sqlite3.connect(path) as connection:
         connection.execute("DELETE FROM users WHERE email='admin@example.com'")
     before = hashlib.sha256(path.read_bytes()).hexdigest()
-    with pytest.raises(RuntimeError, match='Refusing automatic seeding'):
-        create_app(config)
+    create_app(config)
     assert hashlib.sha256(path.read_bytes()).hexdigest() == before
