@@ -7,8 +7,9 @@ from .config import COMPANY_TYPE_LABELS, LEGAL_FORM_LABELS, CURRENCIES, SINGLE_C
 from .chart_config import KIND_LABELS, PACK_LABELS
 from .modules import modules_payload
 from .accounting import accounts_for_company
+from .journal import create_journal_entry, ledger
 from .models import Company, CompanyMembership
-from .storage import CompanyError, provision_company, company_workspace, read_company_chart, _public_company
+from .storage import CompanyError, provision_company, company_workspace, read_company_chart, open_company_database, open_company_database_rw, _public_company
 
 bp = Blueprint('companies', __name__, url_prefix='/companies')
 
@@ -139,3 +140,26 @@ def accounting_module_chart(company_id):
         raise CompanyError('Accounting module is not enabled for this company type.', 404, 'module_unavailable')
     accounts = accounts_for_company(company['company_type'], company['legal_form'])
     return jsonify({'module': 'accounting', 'company_id': company_id, 'accounts': [account.to_dict() for account in accounts]})
+
+
+@bp.post('/<int:company_id>/modules/accounting/journal-entries')
+def create_accounting_journal_entry(company_id):
+    company = company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    data = request.get_json(silent=True)
+    try:
+        with open_company_database_rw(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr) as db:
+            entry = create_journal_entry(db, company['company_type'], company['legal_form'], g.super_identity.id, data)
+        return jsonify({'entry': entry}), 201
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+
+
+@bp.get('/<int:company_id>/modules/accounting/ledger')
+def accounting_ledger(company_id):
+    company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    account_code = request.args.get('account_code') or None
+    date_from = request.args.get('date_from') or None
+    date_to = request.args.get('date_to') or None
+    with open_company_database(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr) as db:
+        rows = ledger(db, account_code=account_code, date_from=date_from, date_to=date_to)
+    return jsonify({'company_id': company_id, 'account_code': account_code, 'ledger': rows})

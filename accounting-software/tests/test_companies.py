@@ -319,6 +319,35 @@ def test_account_domain_model_composes_and_validates_company_chart():
     assert {account.kind for account in accounts} >= {"asset", "liability", "equity", "revenue", "expense"}
 
 
+def test_balanced_journal_entry_is_stored_and_posted_to_ledger(company_app, identities):
+    client, headers = sign_in(company_app, identities["standardA"])
+    response, _ = create_company(client, headers, name="Journal Fixture", company_type="trading")
+    company_id_value = company_from_response(response)["id"]
+    chart = client.get(f"/companies/{company_id_value}/modules/accounting/chart").get_json()["accounts"]
+    postable = [account["code"] for account in chart if account["is_postable"]]
+    entry = client.post(
+        f"/companies/{company_id_value}/modules/accounting/journal-entries",
+        json={"entry_date": "2026-12-01", "description": "Opening sale", "lines": [
+            {"account_code": postable[0], "debit": "100.00", "credit": "0"},
+            {"account_code": postable[1], "debit": "0", "credit": "100.00"},
+        ]},
+        headers=headers,
+    )
+    assert entry.status_code == 201, entry.get_data(as_text=True)
+    body = entry.get_json()["entry"]
+    assert body["status"] == "posted" and body["total"] == 100.0
+    ledger = client.get(f"/companies/{company_id_value}/modules/accounting/ledger?account_code={postable[0]}")
+    assert ledger.status_code == 200
+    assert ledger.get_json()["ledger"][0]["running_balance"] == 100.0
+
+    unbalanced = client.post(
+        f"/companies/{company_id_value}/modules/accounting/journal-entries",
+        json={"entry_date": "2026-12-01", "lines": [{"account_code": postable[0], "debit": 10}]},
+        headers=headers,
+    )
+    assert unbalanced.status_code == 400
+
+
 def test_client_routes_use_company_database_without_mutating_platform(company_app, identities):
     client, headers = sign_in(company_app, identities["standardA"])
     response, _ = create_company(client, headers, name="Client Route Fixture")
