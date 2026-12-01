@@ -5,6 +5,12 @@
 <div class="sa-detail"><p><strong>نوع الشركة:</strong> {{ type_labels.get(company.company_type, company.company_type) }}</p><p><strong>الشكل القانوني:</strong> {{ legal_labels.get(company.legal_form, company.legal_form) }}</p><p><strong>العملة الأساسية:</strong> <bdi>{{ company.base_currency }}</bdi></p><p><strong>بداية السنة المالية:</strong> الشهر {{ company.fiscal_year_start_month }}</p><p><strong>البلد:</strong> مصر — Egypt</p><p><strong>رقم التسجيل الضريبي:</strong> {{ company.tax_id or '—' }}</p><p><strong>نسخة المخطط:</strong> {{ company.schema_version }}</p></div>
 <p class="muted">تعرض هذه الصفحة بيانات الإعداد من ملف شركتك فقط. الفواتير والعملاء الحاليون ما زالوا في النظام المحاسبي الأصلي دون تغيير.</p>
 </section>
+<section class="panel"><div class="panel-heading"><h2>وحدات النظام</h2><span class="muted">{{ modules|length }} وحدات</span></div>
+<p class="muted">هذه الوحدات مشتركة في البرنامج، ويحدد نوع الشركة الوحدات المناسبة مبدئيًا. سيتم تفعيل إعدادات كل وحدة تدريجيًا دون نسخ الكود لكل شركة.</p>
+<div class="table-wrap"><table><thead><tr><th>الوحدة</th><th>الوصف</th><th>الحالة</th><th>التبعيات</th></tr></thead><tbody>
+{% for module in modules %}<tr><td><strong>{{ module.name_ar }}</strong><small class="table-sub"><bdi>{{ module.name_en }}</bdi></small></td><td>{{ module.description_ar }}</td><td><span class="status status-{{ 'sent' if module.status in ['active', 'foundation'] else 'draft' }}">{{ module.status }}</span></td><td><bdi>{{ module.dependencies|join(', ') or '—' }}</bdi></td></tr>{% endfor %}
+</tbody></table></div>
+</section>
 <section class="panel"><div class="panel-heading"><h2>شجرة الحسابات</h2><span class="muted">{{ accounts|length }} حسابًا</span></div>
 <p class="muted">تتكون الشجرة من الحزمة الأساسية المشتركة، وحزمة نشاط واحدة حسب نوع الشركة، وطبقة واحدة حسب الشكل القانوني. أسماء الحسابات بالعربية أساسًا مع الاسم الإنجليزي مساندًا.</p>
 <div class="table-wrap"><table><thead><tr><th>الكود</th><th>اسم الحساب (عربي)</th><th>Name (English)</th><th>النوع</th><th>الطبقة</th></tr></thead><tbody>

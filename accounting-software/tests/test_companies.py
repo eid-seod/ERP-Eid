@@ -292,6 +292,20 @@ def test_standard_user_can_list_and_open_only_own_company(company_app, identitie
     assert "password_hash" not in json.dumps(body)
 
 
+def test_company_modules_are_profiled_by_type_and_isolated(company_app, identities):
+    client_a, headers_a = sign_in(company_app, identities["standardA"])
+    response, _ = create_company(client_a, headers_a, name="Industrial Modules", company_type="industrial")
+    company_id_value = company_from_response(response)["id"]
+    modules = client_a.get(f"/companies/{company_id_value}/modules", headers={"Accept": "application/json"})
+    assert modules.status_code == 200
+    keys = {module["key"] for module in modules.get_json()["modules"]}
+    assert {"accounting", "sales", "inventory", "production", "human_resources"}.issubset(keys)
+    assert client_a.get(f"/companies/{company_id_value}/modules").get_json()["company_type"] == "industrial"
+
+    client_b, _ = sign_in(company_app, identities["standardB"])
+    assert client_b.get(f"/companies/{company_id_value}/modules").status_code == 403
+
+
 def test_client_routes_use_company_database_without_mutating_platform(company_app, identities):
     client, headers = sign_in(company_app, identities["standardA"])
     response, _ = create_company(client, headers, name="Client Route Fixture")

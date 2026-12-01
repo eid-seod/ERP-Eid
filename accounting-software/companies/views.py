@@ -5,6 +5,7 @@ from database import get_session
 from super_admin.models import PlatformSetting
 from .config import COMPANY_TYPE_LABELS, LEGAL_FORM_LABELS, CURRENCIES, SINGLE_COMPANY_MODE, SINGLE_USER_EMAIL
 from .chart_config import KIND_LABELS, PACK_LABELS
+from .modules import modules_payload
 from .models import Company, CompanyMembership
 from .storage import CompanyError, provision_company, company_workspace, read_company_chart, _public_company
 
@@ -111,9 +112,16 @@ def select_company(company_id):
 def workspace(company_id):
     result = company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
     result['status'] = 'active'
+    result['modules'] = modules_payload(result['company_type'])
     if wants_json(): return jsonify({'company': result})
     chart = read_company_chart(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
-    return render_template('companies/workspace.html', company=result, accounts=chart, pack_labels=PACK_LABELS, kind_labels=KIND_LABELS)
+    return render_template('companies/workspace.html', company=result, accounts=chart, modules=result['modules'], pack_labels=PACK_LABELS, kind_labels=KIND_LABELS)
+
+
+@bp.get('/<int:company_id>/modules')
+def company_modules(company_id):
+    result = company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    return jsonify({'company_id': company_id, 'company_type': result['company_type'], 'modules': modules_payload(result['company_type'])})
 
 
 @bp.get('/<int:company_id>/chart-of-accounts')
