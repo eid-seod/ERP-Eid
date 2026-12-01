@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, text
 
 import database
 from companies.config import COMPANY_TYPES, CURRENCIES, DEFAULT_COMPANY_DATA_DIR, LEGAL_FORMS, SCHEMA_VERSION
@@ -325,6 +325,49 @@ def test_client_routes_use_company_database_without_mutating_platform(company_ap
 
     blocked = client.delete("/clients/1", headers=headers)
     assert blocked.status_code == 409
+
+
+def test_invoice_routes_use_company_database_and_keep_client_ids_scoped(company_app, identities):
+    owner, headers = sign_in(company_app, identities["standardA"])
+    created, _ = create_company(owner, headers, name="Invoice Storage Fixture")
+    assert created.status_code == 201
+    company = platform_company("Invoice Storage Fixture")
+    company_path = Path(company_app.config["COMPANY_DATA_DIR"]) / company.db_filename
+
+    # A platform client may legitimately have the same local numeric id as a
+    # company client; invoice foreign keys must resolve inside the company DB.
+    with database.get_session() as db:
+        platform_client = Client(name="Platform Only", email="platform@example.test")
+        db.add(platform_client)
+        db.commit()
+        platform_client_id = platform_client.id
+
+    company_client = owner.post("/clients", json={"name": "Company Buyer", "email": "buyer@example.test"}, headers=headers)
+    assert company_client.status_code == 201
+    company_client_id = company_client.get_json()["client"]["id"]
+    assert company_client_id == 1
+
+    invoice_response = owner.post(
+        "/invoices",
+        json={"client_id": company_client_id, "currency": "EGP", "items": [{"item_name": "Widget", "description": "Widget", "quantity": 2, "unit_price": 50}]},
+        headers=headers,
+    )
+    assert invoice_response.status_code == 201, invoice_response.get_data(as_text=True)
+    invoice = invoice_response.get_json()["invoice"]
+    assert invoice["client_id"] == company_client_id
+
+    listed = owner.get("/invoices")
+    assert listed.status_code == 200 and listed.get_json()["invoices"][0]["id"] == invoice["id"]
+    audit = owner.get(f"/invoices/{invoice['id']}/audit")
+    assert audit.status_code == 200 and audit.get_json()["audit"][0]["action"] == "create"
+
+    with sqlite3.connect(company_path) as connection:
+        assert connection.execute("SELECT client_id FROM invoices WHERE id = ?", (invoice["id"],)).fetchone() == (company_client_id,)
+        assert connection.execute("SELECT COUNT(*) FROM invoice_items WHERE invoice_id = ?", (invoice["id"],)).fetchone()[0] == 1
+        assert connection.execute("SELECT COUNT(*) FROM invoice_audit_trail WHERE invoice_id = ?", (invoice["id"],)).fetchone()[0] == 1
+    with database.get_session() as db:
+        assert db.scalar(select(func.count()).select_from(Client).where(Client.id == platform_client_id)) == 1
+        assert db.execute(text("SELECT COUNT(*) FROM invoices")).scalar_one() == 0
 
 
 def test_company_creation_json_and_form_csrf_redirect(company_app, identities):

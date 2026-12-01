@@ -1,9 +1,4 @@
-"""Additive company-owned client and invoice data tables.
-
-The tables retain source IDs so an explicit migration can be audited and retried
-without changing the source platform database.  This additive preparation keeps
-the current company schema version until application routes are cut over.
-"""
+"""Company-owned client, invoice, detail, and audit tables."""
 from datetime import datetime, timezone
 
 VERSION = 2
@@ -78,8 +73,11 @@ DDL = (
 def upgrade(connection):
     for statement in DDL:
         connection.execute(statement)
-    # Do not bump schema_meta during the preparation phase. Existing v1 company
-    # workspaces must remain readable until the route cutover is deployed.
+    connection.execute("DELETE FROM schema_meta")
+    connection.execute(
+        "INSERT INTO schema_meta(version, applied_at) VALUES (?, ?)",
+        (VERSION, _now()),
+    )
 
 
 __all__ = ["VERSION", "upgrade"]

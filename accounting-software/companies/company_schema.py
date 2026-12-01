@@ -177,6 +177,7 @@ def open_read_only(path, validate=True):
             uri = path.absolute().as_uri() + "?mode=ro"
         connection = sqlite3.connect(uri, uri=True, timeout=30)
         _verify_identity(path, identity)
+        connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only=ON")
         if validate:
             connection.execute("PRAGMA foreign_keys=ON")
