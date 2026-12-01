@@ -76,6 +76,14 @@ def test_legacy_invoice_tax_payload_and_csrf(client):
     assert client.post('/clients', json={'name': 'Blocked'}).status_code == 400
 
 
+def test_duplicate_client_email_is_rejected(client):
+    token = login(client)
+    assert client.post('/clients', json={'name': 'First', 'email': 'same@example.test'}, headers={'X-CSRF-Token': token}).status_code == 201
+    duplicate = client.post('/clients', json={'name': 'Second', 'email': 'SAME@example.test'}, headers={'X-CSRF-Token': token})
+    assert duplicate.status_code == 409
+    assert 'same email or phone' in duplicate.get_json()['error']
+
+
 def test_locked_invoice_cannot_be_edited_by_regular_user(client):
     token = register_and_login_user(client)
     invoice = make_invoice(client, token, status='approved')
@@ -158,3 +166,4 @@ def test_invoice_page_can_create_client_without_dashboard(client):
     invoice_js = (Path(__file__).parents[1] / 'static' / 'js' / 'app.js').read_text()
     assert 'openInvoiceClientModal' in invoice_js
     assert 'Save and select client' in invoice_js
+    assert 'client-search' in html and 'No matching clients' in invoice_js

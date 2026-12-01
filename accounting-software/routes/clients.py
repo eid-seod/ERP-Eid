@@ -1,5 +1,5 @@
 from flask import Blueprint, jsonify, request, session
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 import sqlite3
 
 from database import get_session
@@ -55,11 +55,15 @@ def create_client():
     if company_id is not None:
         try:
             with open_company_database_rw(company_id, user.id, session.get("session_epoch", 0), request.remote_addr) as db:
+                email = str(data.get("email", "")).strip()
+                phone = str(data.get("phone", "")).strip()
+                duplicate = db.execute("SELECT 1 FROM clients WHERE (? <> '' AND lower(email) = lower(?)) OR (? <> '' AND phone = ?) LIMIT 1", (email, email, phone, phone)).fetchone()
+                if duplicate: return jsonify({"error": "A client with the same email or phone already exists."}), 409
                 row = db.execute(
                     """INSERT INTO clients(source_id, name, email, phone, address, created_at)
                        VALUES ((SELECT COALESCE(MAX(source_id), 0) + 1 FROM clients), ?, ?, ?, ?, CURRENT_TIMESTAMP)
                        RETURNING id, name, email, phone, address""",
-                    (name, str(data.get("email", "")).strip(), str(data.get("phone", "")).strip(), str(data.get("address", "")).strip()),
+                    (name, email, phone, str(data.get("address", "")).strip()),
                 ).fetchone()
                 return jsonify({"client": _company_client(row)}), 201
         except CompanyError as error:
@@ -67,7 +71,14 @@ def create_client():
         except sqlite3.IntegrityError:
             return jsonify({"error": "Client could not be created."}), 409
     with get_session() as db:
-        client = Client(name=name, email=str(data.get("email", "")).strip(), phone=str(data.get("phone", "")).strip(), address=str(data.get("address", "")).strip())
+        email = str(data.get("email", "")).strip().lower(); phone = str(data.get("phone", "")).strip()
+        if email or phone:
+            duplicate_conditions = []
+            if email: duplicate_conditions.append(func.lower(Client.email) == email)
+            if phone: duplicate_conditions.append(Client.phone == phone)
+            duplicate = db.scalar(select(Client).where(or_(*duplicate_conditions)))
+            if duplicate: return jsonify({"error": "A client with the same email or phone already exists."}), 409
+        client = Client(name=name, email=email, phone=phone, address=str(data.get("address", "")).strip())
         db.add(client); db.commit(); return jsonify({"client": client.to_dict()}), 201
 
 

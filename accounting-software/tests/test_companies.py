@@ -346,6 +346,8 @@ def test_invoice_routes_use_company_database_and_keep_client_ids_scoped(company_
     assert company_client.status_code == 201
     company_client_id = company_client.get_json()["client"]["id"]
     assert company_client_id == 1
+    duplicate = owner.post("/clients", json={"name": "Duplicate Buyer", "email": "BUYER@example.test"}, headers=headers)
+    assert duplicate.status_code == 409
 
     invoice_response = owner.post(
         "/invoices",
