@@ -300,6 +300,10 @@ def test_company_modules_are_profiled_by_type_and_isolated(company_app, identiti
     assert modules.status_code == 200
     keys = {module["key"] for module in modules.get_json()["modules"]}
     assert {"accounting", "sales", "inventory", "production", "human_resources"}.issubset(keys)
+    chart = client_a.get(f"/companies/{company_id_value}/modules/accounting/chart")
+    assert chart.status_code == 200
+    assert chart.get_json()["module"] == "accounting"
+    assert chart.get_json()["accounts"]
     assert client_a.get(f"/companies/{company_id_value}/modules").get_json()["company_type"] == "industrial"
 
     client_b, _ = sign_in(company_app, identities["standardB"])

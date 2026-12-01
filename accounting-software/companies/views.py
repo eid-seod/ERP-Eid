@@ -128,3 +128,13 @@ def company_modules(company_id):
 def chart_of_accounts(company_id):
     accounts = read_company_chart(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
     return jsonify({'accounts': accounts})
+
+
+@bp.get('/<int:company_id>/modules/accounting/chart')
+def accounting_module_chart(company_id):
+    company = company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    available = {module['key'] for module in modules_payload(company['company_type'])}
+    if 'accounting' not in available:
+        raise CompanyError('Accounting module is not enabled for this company type.', 404, 'module_unavailable')
+    accounts = read_company_chart(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    return jsonify({'module': 'accounting', 'company_id': company_id, 'accounts': accounts})
