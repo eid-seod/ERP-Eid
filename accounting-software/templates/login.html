@@ -14,8 +14,8 @@
     <p class="muted">{{ solution_description }}</p>
     <p class="muted" style="margin-top:12px">حل يدعم خدماتي المحاسبية والاستشارات المالية وحلول الأعمال، وليس شركة مستقلة.</p>
     {% block auth_form %}
-    <h2>تسجيل دخول المالك</h2>
-    <p class="muted">هذا النظام مخصص لمستخدم واحد فقط لإدارة شركة Eid Accounting System.</p>
+    <h2>تسجيل دخول المستخدم</h2>
+    <p class="muted">بعد تسجيل الدخول يمكنك إنشاء مساحة عمل مستقلة لشركتك.</p>
     {% if login_error %}<p class="error" role="alert">{{ login_error }}</p>{% endif %}
     <form id="login-form" method="post" action="/login">
       <input type="hidden" name="csrf_token" value="{{ login_csrf }}">
@@ -23,7 +23,7 @@
       <label>كلمة المرور<input name="password" type="password" required autocomplete="current-password" dir="ltr"></label>
       <button class="button primary full" type="submit">تسجيل الدخول <small><bdi>Open Accounting System</bdi></small></button>
     </form>
-    {% if single_company_mode %}<p class="muted">التسجيل العام وإضافة مستخدمين غير متاحين في هذا الإصدار.</p>{% elif public_registration_enabled %}<p><a href="/register">إنشاء حساب مستخدم جديد</a></p>{% else %}<p class="muted">التسجيل العام غير متاح حاليًا. تواصل مع مسؤول النظام.</p>{% endif %}
+    {% if single_company_mode %}<p class="muted">التسجيل العام وإضافة مستخدمين غير متاحين في هذا الإصدار.</p>{% elif public_registration_enabled %}<p><a href="/register">إنشاء حساب جديد وبدء إعداد شركتك</a></p>{% else %}<p class="muted">التسجيل العام غير متاح حاليًا. تواصل مع مسؤول النظام.</p>{% endif %}
     {% if request.args.get('registered') == '1' %}<p class="flash">تم إنشاء حسابك. أدخل بريدك وكلمة المرور ثم افتح صفحة الشركات من القائمة.</p>{% endif %}
     {% endblock %}
   </main>

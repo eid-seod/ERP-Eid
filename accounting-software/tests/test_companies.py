@@ -144,11 +144,8 @@ def company_from_response(response):
     return {}
 
 
-def test_registration_is_off_by_default_and_on_has_native_arabic_page(company_app):
+def test_registration_is_on_by_default_and_has_native_arabic_page(company_app):
     public = company_app.test_client()
-    assert public.get("/register").status_code == 404
-    assert public.post("/register", json={"name": "Off", "email": "off@fixture.invalid", "password": secrets.token_urlsafe(18)}).status_code == 404
-    registration_enabled()
     page = public.get("/register")
     assert page.status_code == 200
     assert 'dir="rtl"' in page.text
@@ -175,6 +172,23 @@ def test_registration_json_is_standard_only_and_audited(company_app):
         assert event_row is not None
         assert secret not in (event_row.before_data + event_row.after_data)
         assert "password_hash" not in (event_row.before_data + event_row.after_data)
+
+
+def test_registration_redirects_to_company_onboarding_and_selects_workspace(company_app):
+    public = company_app.test_client()
+    password = secrets.token_urlsafe(18)
+    registered = public.post("/register", json={"name": "Onboarding User", "email": "onboarding@fixture.invalid", "password": password})
+    assert registered.status_code == 201
+    logged_in = public.post("/login", json={"email": "onboarding@fixture.invalid", "password": password})
+    assert logged_in.status_code == 200
+    assert logged_in.get_json()["redirect_url"] == "/companies/new"
+    csrf = logged_in.get_json()["csrf_token"]
+    assert public.get("/companies/new").status_code == 200
+    created = public.post("/companies/new", json={**VALID_COMPANY, "name": "Onboarding Company", "company_type": "trading"}, headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 201
+    assert created.get_json()["redirect_url"] == "/dashboard"
+    with public.session_transaction() as state:
+        assert state["company_id"] == created.get_json()["company"]["id"]
 
 
 def test_registration_form_requires_csrf_and_accepts_valid_form(company_app):

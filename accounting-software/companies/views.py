@@ -20,7 +20,7 @@ def protect():
     user = g.get('super_identity')
     if not user:
         return redirect('/login')
-    if user.role != 'user' and not (SINGLE_COMPANY_MODE and user.email.lower() == SINGLE_USER_EMAIL):
+    if user.role not in {'user', 'admin'} and not (SINGLE_COMPANY_MODE and user.email.lower() == SINGLE_USER_EMAIL):
         from .storage import _record_denied
         if (request.view_args or {}).get('company_id'):
             _record_denied(user.id, request.view_args['company_id'], 'role_denied', request.remote_addr)
@@ -86,8 +86,25 @@ def new():
         if wants_json(): raise
         safe_values = {key: value for key, value in data.items() if key in {'name','company_type','legal_form','base_currency','fiscal_year_start_month','tax_id'} and isinstance(value, (str, int))}
         return render_template('companies/new.html', values=safe_values, error=str(error)), error.status
-    if wants_json(): return jsonify({'company': result}), 201
+    session['company_id'] = result['id']
+    if wants_json(): return jsonify({'company': result, 'redirect_url': '/dashboard'}), 201
     return redirect('/companies/' + str(result['id']))
+
+
+@bp.post('/<int:company_id>/select')
+def select_company(company_id):
+    with get_session() as db:
+        membership = db.scalar(select(CompanyMembership).where(
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.user_id == g.super_identity.id,
+            CompanyMembership.role == 'owner',
+            CompanyMembership.status == 'active',
+        ))
+    if not membership:
+        abort(403)
+    session['company_id'] = company_id
+    if wants_json(): return jsonify({'company_id': company_id, 'redirect_url': '/dashboard'})
+    return redirect('/dashboard')
 
 
 @bp.get('/<int:company_id>')

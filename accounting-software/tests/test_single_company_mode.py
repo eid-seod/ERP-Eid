@@ -10,6 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 def single_app(tmp_path, monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "OwnerPass123!")
     monkeypatch.setenv("SECRET_KEY", "single-mode-test")
+    monkeypatch.setenv("SINGLE_COMPANY_MODE", "1")
+    monkeypatch.setenv("OWNER_EMAIL", "eid.saeed11@outlook.com")
     from app import create_app
 
     app = create_app({

@@ -38,7 +38,10 @@ def audit(db, actor, action, target=None, before=None, after=None, ip=None):
 def registration_enabled():
     with get_session() as db:
         row = db.get(PlatformSetting, REGISTRATION)
-        return bool(row and row.value)
+        if row is None:
+            from companies.config import SINGLE_COMPANY_MODE
+            return not SINGLE_COMPANY_MODE
+        return bool(row.value)
 
 
 def record_login(db, user, ip):

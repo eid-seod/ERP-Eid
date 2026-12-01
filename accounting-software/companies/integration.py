@@ -13,7 +13,7 @@ def init_companies(app, fresh=False):
         with get_session() as db:
             if db.get(PlatformSetting, 'max_companies_per_user') is None:
                 db.add(PlatformSetting(key='max_companies_per_user', value=False, integer_value=1))
-                db.commit()
+            db.commit()
     app.register_blueprint(bp)
     app.register_blueprint(admin_bp)
 

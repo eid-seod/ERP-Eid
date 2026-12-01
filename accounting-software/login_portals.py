@@ -8,6 +8,7 @@ from sqlalchemy import func, select, text
 from auth_throttle import check_attempt
 from database import get_session
 from models.user import User
+from companies.models import Company, CompanyMembership
 from super_admin.service import record_login
 from companies.config import SINGLE_COMPANY_MODE, SINGLE_USER_EMAIL
 
@@ -73,10 +74,20 @@ def authenticate(portal='user'):
         db.commit()
         session.clear()
         session.update(user_id=user.id,role=user.role,session_epoch=user.session_epoch,csrf_token=current_app.config['TOKEN_FACTORY']())
+        destination = options['destination']
+        if portal == 'user':
+            with get_session() as workspace_db:
+                companies = workspace_db.scalars(select(Company).join(CompanyMembership, CompanyMembership.company_id == Company.id).where(CompanyMembership.user_id == user.id, CompanyMembership.role == 'owner', CompanyMembership.status == 'active', Company.status == 'active').order_by(Company.id)).all()
+            if len(companies) == 0:
+                destination = '/companies/new'
+            elif len(companies) == 1:
+                session['company_id'] = companies[0].id
+            else:
+                destination = '/companies'
         if request.is_json:
-            response = jsonify({'user':user.to_dict(),'csrf_token':session['csrf_token'],'redirect_url':options['destination']})
+            response = jsonify({'user':user.to_dict(),'csrf_token':session['csrf_token'],'redirect_url':destination})
         else:
-            response = redirect(options['destination'])
+            response = redirect(destination)
         response.headers['Cache-Control']='no-store'
         return response
 

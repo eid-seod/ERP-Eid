@@ -88,7 +88,7 @@ def register():
             db.rollback()
             return jsonify({'errors': ['Email is already registered.']}), 400
         if not request.is_json: return redirect('/login?registered=1')
-        return jsonify({"user": user.to_dict()}), 201
+        return jsonify({"user": user.to_dict(), "redirect_url": "/login?registered=1"}), 201
 
 
 @bp.post("/logout")

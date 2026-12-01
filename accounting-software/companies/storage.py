@@ -159,7 +159,7 @@ def _validate_data(data):
 def _actor_in_transaction(db, actor_id, expected_epoch=None, standard_only=True):
     actor = db.get(User, actor_id)
     owner_mode = SINGLE_COMPANY_MODE and actor and actor.email.lower() == SINGLE_USER_EMAIL
-    if not actor or not actor.is_active or actor.deleted_at or (standard_only and actor.role != "user" and not owner_mode):
+    if not actor or not actor.is_active or actor.deleted_at or (standard_only and actor.role not in {"user", "admin"} and not owner_mode):
         raise CompanyError("Authentication required.", 403, "actor_not_allowed")
     if SINGLE_COMPANY_MODE and actor.email.lower() != SINGLE_USER_EMAIL:
         raise CompanyError("This installation is restricted to its owner.", 403, "owner_only")
@@ -390,20 +390,22 @@ def _authorized_company(db, company_id, user_id, expected_epoch=None):
 
 
 def current_company_id(user_id, expected_epoch=None):
-    """Return the active company for the authenticated owner in single-company mode."""
+    """Return the selected company for the authenticated owner."""
+    from flask import session
     with get_session() as db:
         actor = _actor_in_transaction(db, user_id, expected_epoch, standard_only=False)
-        company = db.scalar(
-            select(Company)
-            .join(CompanyMembership, CompanyMembership.company_id == Company.id)
-            .where(
-                CompanyMembership.user_id == actor.id,
-                CompanyMembership.role == "owner",
-                CompanyMembership.status == "active",
-                Company.status == "active",
-            )
-            .order_by(Company.id)
+        query = select(Company).join(CompanyMembership, CompanyMembership.company_id == Company.id).where(
+            CompanyMembership.user_id == actor.id,
+            CompanyMembership.role == "owner",
+            CompanyMembership.status == "active",
+            Company.status == "active",
         )
+        selected_id = session.get("company_id")
+        company = db.scalar(query.where(Company.id == selected_id)) if selected_id else None
+        if company is None:
+            company = db.scalar(query.order_by(Company.id))
+            if company is not None:
+                session["company_id"] = company.id
         return company.id if company else None
 
 
