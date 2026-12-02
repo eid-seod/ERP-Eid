@@ -18,7 +18,7 @@ bp = Blueprint("invoices", __name__)
 EDITABLE_STATUSES = {"draft", "open"}
 LOCKED_STATUSES = {"approved", "posted", "fully_paid", "paid"}
 VALID_STATUSES = EDITABLE_STATUSES | LOCKED_STATUSES | {"sent", "overdue", "cancelled"}
-CURRENCIES = {"USD", "EUR", "GBP", "INR", "AED", "CAD", "AUD", "JPY"}
+CURRENCIES = {"EGP", "USD", "EUR", "SAR", "GBP", "INR", "AED", "CAD", "AUD", "JPY"}
 
 
 def _data(): return request.get_json(silent=True) or request.form.to_dict()
