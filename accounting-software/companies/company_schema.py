@@ -68,23 +68,29 @@ def apply_migrations(path):
 def migrate_existing(path):
     """Upgrade only a known older company schema in its own file.
 
-    Company files are provisioned independently, so an old v1 file can be
-    upgraded additively to v2 without changing the platform schema version.
-    Unknown, newer, or malformed files remain rejected.
+    Current databases are inspected read-only.  Write access is requested only
+    when the file is a known older v1 database that needs the additive v2
+    migration.
     """
     path = Path(path)
+    read_connection = None
+    try:
+        read_connection = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=30)
+        version = read_schema_version(read_connection)
+    except (sqlite3.Error, OSError) as exc:
+        raise CompanySchemaError("Company database could not be read.") from exc
+    finally:
+        if read_connection is not None:
+            read_connection.close()
+    if version is None or version > SCHEMA_VERSION:
+        raise CompanySchemaError("Company database schema is unsupported.")
+    if version == SCHEMA_VERSION:
+        return
     connection = _connect_rw(path)
     try:
-        version = read_schema_version(connection)
-        if version is None or version > SCHEMA_VERSION:
-            raise CompanySchemaError("Company database schema is unsupported.")
-        if version < SCHEMA_VERSION:
-            connection.execute("BEGIN IMMEDIATE")
-            upgrade(connection)
-            connection.commit()
-    except CompanySchemaError:
-        connection.rollback()
-        raise
+        connection.execute("BEGIN IMMEDIATE")
+        upgrade(connection)
+        connection.commit()
     except (sqlite3.Error, OSError) as exc:
         connection.rollback()
         raise CompanySchemaError("Company database could not be upgraded.") from exc
