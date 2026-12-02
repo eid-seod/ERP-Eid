@@ -12,6 +12,7 @@ from models.user import User
 from routes.auth import bp as auth_bp
 from routes.clients import bp as clients_bp
 from routes.invoices import bp as invoices_bp
+from routes.items import bp as items_bp
 from super_admin import init_super_admin, require_existing_upgrade
 from companies.integration import init_companies
 from migrations.companies import require_existing_company_upgrade
@@ -58,7 +59,7 @@ def create_app(test_config=None):
             if request.path.startswith(("/invoices", "/clients", "/users")) and request.headers.get("X-CSRF-Token") != session.get("csrf_token"):
                 return jsonify({"error": "Invalid CSRF token."}), 400
 
-    app.register_blueprint(auth_bp); app.register_blueprint(clients_bp); app.register_blueprint(invoices_bp)
+    app.register_blueprint(auth_bp); app.register_blueprint(clients_bp); app.register_blueprint(invoices_bp); app.register_blueprint(items_bp)
     app.register_blueprint(login_portals_bp)
 
     @app.get("/")

@@ -25,7 +25,7 @@ from models.user import User
 from super_admin.models import PlatformSetting
 from super_admin.service import AdminError, audit
 
-from .company_schema import CompanySchemaError, apply_migrations, open_read_only, read_schema_version, write_settings
+from .company_schema import CompanySchemaError, apply_migrations, migrate_existing, open_read_only, read_schema_version, write_settings
 from .chart_config import ChartError, build_chart
 from .config import (
     COMPANY_TYPES, CURRENCIES, DEFAULT_COMPANY_DATA_DIR, LEGAL_FORMS,
@@ -439,6 +439,7 @@ def open_company_database(company_id, user_id, expected_epoch=None, ip=None):
         if not path.is_file() or path.is_symlink() or not os.access(path, os.R_OK):
             raise CompanyError("Company database is unavailable.", 503, "company_unavailable")
         try:
+            migrate_existing(path)
             connection = open_read_only(path)
         except (OSError, sqlite3.Error, CompanySchemaError) as exc:
             raise CompanyError("Company database is unavailable.", 503, "company_unavailable") from exc
@@ -473,6 +474,7 @@ def open_company_database_rw(company_id, user_id, expected_epoch=None, ip=None):
         if not path.is_file() or path.is_symlink() or not os.access(path, os.R_OK | os.W_OK):
             raise CompanyError("Company database is unavailable.", 503, "company_unavailable")
         try:
+            migrate_existing(path)
             connection = sqlite3.connect(path, timeout=30)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys=ON")

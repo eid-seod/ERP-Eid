@@ -941,3 +941,22 @@ def test_posted_company_invoice_creates_one_sales_entry_and_stock_issue(company_
         assert result["already_exists"] is True
         assert connection.execute("SELECT COUNT(*) FROM journal_entries WHERE source_type = 'sales_invoice' AND source_ref_id = ?", (invoice_id,)).fetchone()[0] == 1
         assert connection.execute("SELECT COUNT(*) FROM stock_movements WHERE source_type = 'sales_invoice' AND source_ref_id = ?", (invoice_id,)).fetchone()[0] == 1
+
+
+def test_company_item_catalog_isolated_and_available_to_invoice_workspace(company_app, identities):
+    owner, headers = sign_in(company_app, identities["standardA"])
+    created, _ = create_company(owner, headers, name="Item Catalog Fixture", company_type="trading")
+    assert created.status_code == 201
+    assert owner.get("/items").status_code == 200
+    created_item = owner.post("/items", json={"item_code": "SKU-CATALOG", "item_name": "Catalog Widget", "sale_price": "125.50"}, headers=headers)
+    assert created_item.status_code == 201, created_item.get_data(as_text=True)
+    item = created_item.get_json()["item"]
+    assert item["item_code"] == "SKU-CATALOG" and item["sale_price"] == 125.5
+    listed = owner.get("/items")
+    assert listed.status_code == 200
+    assert listed.get_json()["items"] == [item]
+    duplicate = owner.post("/items", json={"item_code": "sku-catalog", "item_name": "Duplicate"}, headers=headers)
+    assert duplicate.status_code == 409
+    invoice_page = owner.get("/invoice/new")
+    assert invoice_page.status_code == 200
+    assert "item-catalog" in invoice_page.text and "new-item-button" in invoice_page.text

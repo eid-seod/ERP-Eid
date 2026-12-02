@@ -7,6 +7,23 @@ def _now():
     return datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ")
 
 
+def ensure_inventory_catalog(connection):
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS inventory_items (
+            id INTEGER PRIMARY KEY,
+            source_id INTEGER NOT NULL UNIQUE,
+            item_code VARCHAR(80) NOT NULL UNIQUE,
+            item_name VARCHAR(200) NOT NULL,
+            description VARCHAR(300) NOT NULL DEFAULT '',
+            sale_price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+            unit VARCHAR(30) NOT NULL DEFAULT 'unit',
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at DATETIME NOT NULL
+        )"""
+    )
+    connection.execute("CREATE INDEX IF NOT EXISTS ix_inventory_items_name ON inventory_items(item_name)")
+
+
 def ensure_stock_tables(connection):
     statements = (
         """CREATE TABLE IF NOT EXISTS stock_movements (
@@ -61,4 +78,4 @@ def record_sales_issue(connection, invoice_id, items):
     return movements
 
 
-__all__ = ["ensure_stock_tables", "record_sales_issue"]
+__all__ = ["ensure_inventory_catalog", "ensure_stock_tables", "record_sales_issue"]
