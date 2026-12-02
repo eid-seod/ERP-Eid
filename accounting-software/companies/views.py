@@ -24,7 +24,7 @@ def protect():
     user = g.get('super_identity')
     if not user:
         return redirect('/login')
-    if user.role not in {'user', 'admin'} and not (SINGLE_COMPANY_MODE and user.email.lower() == SINGLE_USER_EMAIL):
+    if user.role != 'user' and not (SINGLE_COMPANY_MODE and user.email.lower() == SINGLE_USER_EMAIL):
         from .storage import _record_denied
         if (request.view_args or {}).get('company_id'):
             _record_denied(user.id, request.view_args['company_id'], 'role_denied', request.remote_addr)

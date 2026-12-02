@@ -22,6 +22,8 @@ def ensure_accounting_tables(connection):
             description VARCHAR(500) NOT NULL DEFAULT '',
             status VARCHAR(20) NOT NULL DEFAULT 'posted',
             source_user_id INTEGER NOT NULL,
+            source_type VARCHAR(40),
+            source_ref_id INTEGER,
             created_at DATETIME NOT NULL,
             posted_at DATETIME
         );
@@ -42,6 +44,12 @@ def ensure_accounting_tables(connection):
         CREATE INDEX IF NOT EXISTS ix_journal_lines_account ON journal_lines(account_code);
         """
     )
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(journal_entries)").fetchall()}
+    if "source_type" not in columns:
+        connection.execute("ALTER TABLE journal_entries ADD COLUMN source_type VARCHAR(40)")
+    if "source_ref_id" not in columns:
+        connection.execute("ALTER TABLE journal_entries ADD COLUMN source_ref_id INTEGER")
+    connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_journal_entries_source ON journal_entries(source_type, source_ref_id) WHERE source_type IS NOT NULL")
 
 
 def _amount(value, field):
@@ -103,12 +111,27 @@ def create_journal_entry(connection, company_type, legal_form, source_user_id, p
         raise ValueError("Journal entry status is invalid.")
     accounts = {account.code: account for account in accounts_for_company(company_type, legal_form)}
     lines, total = _clean_lines(payload.get("lines"), accounts)
+    source_type = str(payload.get("source_type", "")).strip() or None
+    source_ref_id = payload.get("source_ref_id")
+    if source_type and source_ref_id is not None:
+        existing = connection.execute(
+            "SELECT id, entry_number, entry_date, description, status FROM journal_entries WHERE source_type = ? AND source_ref_id = ?",
+            (source_type, int(source_ref_id)),
+        ).fetchone()
+        if existing:
+            existing_lines = connection.execute(
+                "SELECT account_code, description, debit, credit FROM journal_lines WHERE journal_entry_id = ? ORDER BY id",
+                (existing["id"],),
+            ).fetchall()
+            return {"id": existing["id"], "entry_number": existing["entry_number"], "entry_date": existing["entry_date"],
+                    "description": existing["description"], "status": existing["status"], "total": float(total),
+                    "lines": [dict(row) for row in existing_lines], "already_exists": True}
     now = _now()
     entry_number = _next_entry_number(connection, entry_date)
     entry = connection.execute(
-        """INSERT INTO journal_entries(source_id, entry_number, entry_date, description, status, source_user_id, created_at, posted_at)
-           VALUES ((SELECT COALESCE(MAX(source_id), 0) + 1 FROM journal_entries), ?, ?, ?, ?, ?, ?, ?) RETURNING id, entry_number, entry_date, description, status""",
-        (entry_number, entry_date.isoformat(), str(payload.get("description", "")).strip(), status, source_user_id, now, now if status == "posted" else None),
+        """INSERT INTO journal_entries(source_id, entry_number, entry_date, description, status, source_user_id, source_type, source_ref_id, created_at, posted_at)
+           VALUES ((SELECT COALESCE(MAX(source_id), 0) + 1 FROM journal_entries), ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, entry_number, entry_date, description, status""",
+        (entry_number, entry_date.isoformat(), str(payload.get("description", "")).strip(), status, source_user_id, source_type, int(source_ref_id) if source_ref_id is not None else None, now, now if status == "posted" else None),
     ).fetchone()
     for code, description, debit, credit in lines:
         connection.execute(

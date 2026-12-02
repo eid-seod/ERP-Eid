@@ -12,6 +12,7 @@ from models.client import Client
 from models.invoice import AuditTrail, Invoice, InvoiceItem
 from routes.auth import current_user
 from companies.storage import CompanyError, current_company_id, open_company_database, open_company_database_rw
+from companies.sales import post_sales_invoice
 
 bp = Blueprint("invoices", __name__)
 EDITABLE_STATUSES = {"draft", "open"}
@@ -161,6 +162,13 @@ def _company_audit_changes(db, invoice_id, user_id, before, after, action="updat
             db.execute("INSERT INTO invoice_audit_trail(source_id, invoice_id, source_user_id, action, field_name, previous_value, new_value, changed_at) VALUES ((SELECT COALESCE(MAX(source_id), 0) + 1 FROM invoice_audit_trail), ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)", (invoice_id, user_id, action, field, old, new))
 
 
+def _post_company_sales_invoice(db, invoice_id, user_id):
+    settings = db.execute("SELECT type, legal_form FROM company_settings LIMIT 1").fetchone()
+    if not settings:
+        raise ValueError("Company settings are unavailable.")
+    return post_sales_invoice(db, settings["type"], settings["legal_form"], invoice_id, user_id)
+
+
 def _company_payload(db, invoice_id, user_id, data, replace_items=True):
     errors = []
     if "client_id" in data and not db.execute("SELECT 1 FROM clients WHERE id = ?", (data.get("client_id"),)).fetchone(): errors.append("A valid client is required.")
@@ -307,6 +315,8 @@ def create_invoice():
                 snapshot = json.dumps(_company_snapshot(db.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone(), invoice["items"]), sort_keys=True, default=str)
                 audit_id = int(db.execute("SELECT COALESCE(MAX(source_id), 0) + 1 FROM invoice_audit_trail").fetchone()[0])
                 db.execute("INSERT INTO invoice_audit_trail(source_id, invoice_id, source_user_id, action, field_name, previous_value, new_value, changed_at) VALUES (?, ?, ?, 'create', 'invoice', '', ?, CURRENT_TIMESTAMP)", (audit_id, invoice_id, user_id, snapshot))
+                if invoice["status"] == "posted":
+                    _post_company_sales_invoice(db, invoice_id, user_id)
                 invoice["audit"] = _company_audit(db, invoice_id, user_id)
                 return jsonify({"invoice": invoice}), 201
         except CompanyError as error: return jsonify({"error": str(error)}), error.status
@@ -348,6 +358,8 @@ def update_invoice(invoice_id):
                         db.execute("INSERT INTO invoice_items(source_id, invoice_id, item_code, item_name, description, quantity, unit_price, discount, tax_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (source_id, invoice_id, code, name, desc, str(qty), str(price), str(discount), str(tax)))
                 after_data = _company_invoice(db, invoice_id, user_id)
                 _company_audit_changes(db, invoice_id, user_id, before_data, after_data)
+                if after_data["status"] == "posted":
+                    _post_company_sales_invoice(db, invoice_id, user_id)
                 after_data["audit"] = _company_audit(db, invoice_id, user_id)
                 return jsonify({"invoice": after_data, "audit": after_data["audit"]})
         except CompanyError as error: return jsonify({"error": str(error)}), error.status

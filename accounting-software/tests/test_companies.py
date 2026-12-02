@@ -910,3 +910,34 @@ def test_filename_collision_does_not_delete_preexisting_company_file(company_app
     assert path.is_file() and path.read_bytes() == original_bytes
     with database.get_session() as db:
         assert db.scalar(select(func.count(Company.id)).where(Company.name == "Collision Attempt", Company.status == "active")) == 0
+
+
+def test_posted_company_invoice_creates_one_sales_entry_and_stock_issue(company_app, identities):
+    owner, headers = sign_in(company_app, identities["standardA"])
+    created, _ = create_company(owner, headers, name="Posted Sales Fixture", company_type="trading")
+    assert created.status_code == 201
+    company = platform_company("Posted Sales Fixture")
+    company_path = Path(company_app.config["COMPANY_DATA_DIR"]) / company.db_filename
+    buyer = owner.post("/clients", json={"name": "Posted Buyer", "email": "posted@example.test"}, headers=headers)
+    assert buyer.status_code == 201
+    buyer_id = buyer.get_json()["client"]["id"]
+    response = owner.post(
+        "/invoices",
+        json={"client_id": buyer_id, "currency": "EGP", "status": "posted", "items": [
+            {"item_code": "SKU-1", "item_name": "Widget", "quantity": 2, "unit_price": 75}
+        ]},
+        headers=headers,
+    )
+    assert response.status_code == 201, response.get_data(as_text=True)
+    invoice_id = response.get_json()["invoice"]["id"]
+    with sqlite3.connect(company_path) as connection:
+        connection.row_factory = sqlite3.Row
+        assert connection.execute("SELECT COUNT(*) FROM journal_entries WHERE source_type = 'sales_invoice' AND source_ref_id = ?", (invoice_id,)).fetchone()[0] == 1
+        assert connection.execute("SELECT account_code, debit, credit FROM journal_lines WHERE journal_entry_id = (SELECT id FROM journal_entries WHERE source_type = 'sales_invoice' AND source_ref_id = ?)", (invoice_id,)).fetchall()
+        movement = connection.execute("SELECT item_code, movement_type, quantity FROM stock_movements WHERE source_type = 'sales_invoice' AND source_ref_id = ?", (invoice_id,)).fetchone()
+        assert tuple(movement) == ("SKU-1", "out", 2)
+        from companies.sales import post_sales_invoice
+        result = post_sales_invoice(connection, "trading", "sole_proprietorship", invoice_id, identities["standardA"]["id"])
+        assert result["already_exists"] is True
+        assert connection.execute("SELECT COUNT(*) FROM journal_entries WHERE source_type = 'sales_invoice' AND source_ref_id = ?", (invoice_id,)).fetchone()[0] == 1
+        assert connection.execute("SELECT COUNT(*) FROM stock_movements WHERE source_type = 'sales_invoice' AND source_ref_id = ?", (invoice_id,)).fetchone()[0] == 1
