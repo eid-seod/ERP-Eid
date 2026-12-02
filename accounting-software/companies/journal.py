@@ -151,4 +151,34 @@ def ledger(connection, account_code=None, date_from=None, date_to=None):
     return result
 
 
-__all__ = ["ensure_accounting_tables", "create_journal_entry", "ledger"]
+def trial_balance(connection, company_type, legal_form, date_from=None, date_to=None):
+    """Return one trial-balance row per postable account."""
+    accounts = [account for account in accounts_for_company(company_type, legal_form) if account.is_postable]
+    totals = {}
+    try:
+        rows = connection.execute(
+            """SELECT l.account_code, SUM(l.debit) AS debit_total, SUM(l.credit) AS credit_total
+                 FROM journal_entries e JOIN journal_lines l ON l.journal_entry_id = e.id
+                WHERE e.status = 'posted'
+                  AND (? IS NULL OR e.entry_date >= ?)
+                  AND (? IS NULL OR e.entry_date <= ?)
+                GROUP BY l.account_code""",
+            (date_from, date_from, date_to, date_to),
+        ).fetchall()
+        totals = {row["account_code"]: (Decimal(str(row["debit_total"] or 0)), Decimal(str(row["credit_total"] or 0))) for row in rows}
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error).lower():
+            raise
+    result = []
+    for account in accounts:
+        debit, credit = totals.get(account.code, (Decimal("0"), Decimal("0")))
+        net = debit - credit
+        result.append({
+            "account_code": account.code, "name_ar": account.name_ar, "name_en": account.name_en,
+            "kind": account.kind, "debit_total": float(debit), "credit_total": float(credit),
+            "balance_debit": float(max(net, Decimal("0"))), "balance_credit": float(max(-net, Decimal("0"))),
+        })
+    return result
+
+
+__all__ = ["ensure_accounting_tables", "create_journal_entry", "ledger", "trial_balance"]

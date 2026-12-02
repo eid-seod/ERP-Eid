@@ -1,4 +1,5 @@
 import hmac
+from datetime import date
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session
 from sqlalchemy import select
 from database import get_session
@@ -7,7 +8,7 @@ from .config import COMPANY_TYPE_LABELS, LEGAL_FORM_LABELS, CURRENCIES, SINGLE_C
 from .chart_config import KIND_LABELS, PACK_LABELS
 from .modules import modules_payload
 from .accounting import accounts_for_company
-from .journal import create_journal_entry, ledger
+from .journal import create_journal_entry, ledger, trial_balance
 from .models import Company, CompanyMembership
 from .storage import CompanyError, provision_company, company_workspace, read_company_chart, open_company_database, open_company_database_rw, _public_company
 
@@ -163,3 +164,37 @@ def accounting_ledger(company_id):
     with open_company_database(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr) as db:
         rows = ledger(db, account_code=account_code, date_from=date_from, date_to=date_to)
     return jsonify({'company_id': company_id, 'account_code': account_code, 'ledger': rows})
+
+
+@bp.get('/<int:company_id>/modules/accounting/trial-balance')
+def accounting_trial_balance(company_id):
+    company = company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    date_from = request.args.get('date_from') or None
+    date_to = request.args.get('date_to') or None
+    with open_company_database(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr) as db:
+        rows = trial_balance(db, company['company_type'], company['legal_form'], date_from, date_to)
+    return jsonify({'company_id': company_id, 'rows': rows, 'total_debit': round(sum(row['debit_total'] for row in rows), 2), 'total_credit': round(sum(row['credit_total'] for row in rows), 2)})
+
+
+@bp.route('/<int:company_id>/modules/accounting/journal', methods=['GET', 'POST'])
+def accounting_journal_page(company_id):
+    company = company_workspace(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr)
+    accounts = [account.to_dict() for account in accounts_for_company(company['company_type'], company['legal_form']) if account.is_postable]
+    error = None
+    if request.method == 'POST':
+        lines = []
+        codes = request.form.getlist('account_code')
+        debits = request.form.getlist('debit')
+        credits = request.form.getlist('credit')
+        descriptions = request.form.getlist('line_description')
+        for index, code in enumerate(codes):
+            lines.append({'account_code': code, 'debit': debits[index] if index < len(debits) else 0, 'credit': credits[index] if index < len(credits) else 0, 'description': descriptions[index] if index < len(descriptions) else ''})
+        try:
+            with open_company_database_rw(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr) as db:
+                create_journal_entry(db, company['company_type'], company['legal_form'], g.super_identity.id, {'entry_date': request.form.get('entry_date'), 'description': request.form.get('description', ''), 'lines': lines})
+            return redirect(f'/companies/{company_id}/modules/accounting/journal?saved=1')
+        except ValueError as exc:
+            error = str(exc)
+    with open_company_database(company_id, g.super_identity.id, expected_epoch=session.get('session_epoch', 0), ip=request.remote_addr) as db:
+        balances = trial_balance(db, company['company_type'], company['legal_form'])
+    return render_template('companies/accounting.html', company=company, accounts=accounts, balances=balances, error=error, saved=request.args.get('saved') == '1', today=date.today().isoformat())

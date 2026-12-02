@@ -339,6 +339,17 @@ def test_balanced_journal_entry_is_stored_and_posted_to_ledger(company_app, iden
     ledger = client.get(f"/companies/{company_id_value}/modules/accounting/ledger?account_code={postable[0]}")
     assert ledger.status_code == 200
     assert ledger.get_json()["ledger"][0]["running_balance"] == 100.0
+    trial = client.get(f"/companies/{company_id_value}/modules/accounting/trial-balance")
+    assert trial.status_code == 200
+    assert trial.get_json()["total_debit"] == trial.get_json()["total_credit"] == 100.0
+
+    page = client.get(f"/companies/{company_id_value}/modules/accounting/journal")
+    assert page.status_code == 200 and "ميزان المراجعة" in page.text
+    form_entry = client.post(
+        f"/companies/{company_id_value}/modules/accounting/journal",
+        data={"csrf_token": headers["X-CSRF-Token"], "entry_date": "2026-12-02", "description": "Web entry", "account_code": [postable[0], postable[1]], "line_description": ["Debit", "Credit"], "debit": ["25", "0"], "credit": ["0", "25"]},
+    )
+    assert form_entry.status_code == 302 and "saved=1" in form_entry.location
 
     unbalanced = client.post(
         f"/companies/{company_id_value}/modules/accounting/journal-entries",
