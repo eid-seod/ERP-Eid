@@ -54,7 +54,7 @@ def _next_number(db):
 
 def _company_next_number(db):
     prefix = date.today().strftime("%Y%m")
-    row = db.execute("SELECT COALESCE(MAX(CAST(substr(invoice_number, 11) AS INTEGER)), 0) FROM invoices WHERE invoice_number LIKE ?", (f"INV-{prefix}-%",)).fetchone()
+    row = db.execute("SELECT COALESCE(MAX(CAST(substr(invoice_number, 12) AS INTEGER)), 0) FROM invoices WHERE invoice_number LIKE ?", (f"INV-{prefix}-%",)).fetchone()
     return f"INV-{prefix}-{int(row[0] or 0) + 1:04d}"
 
 
